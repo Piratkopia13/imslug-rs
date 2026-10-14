@@ -1,0 +1,17 @@
+[package]
+name = "imslug"
+version = "0.1.0"
+edition = "2021"
+description = "Rust wrapper for imslug - Slug-based GPU text rendering for Dear ImGui"
+license = "MIT"
+publish = false
+# Native link key: only one crate may link imslug into a binary.
+links = "imslug"
+
+[build-dependencies]
+cc = "1"
+
+[dependencies]
+
+[profile.release]
+lto = false
