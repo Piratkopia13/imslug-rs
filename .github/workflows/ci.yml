@@ -1,8 +1,8 @@
 # imslug-rs CI — shared-build + headless Vulkan checks.
 #
 # The crate links the sibling imslug checkout through CMake. CI checks both
-# repositories out side by side (imslug in the `imslug/` subdirectory, which is
-# the crate's default source path) and runs:
+# repositories out with imslug in the `imslug/` subdirectory and points
+# IMSLUG_SOURCE_DIR there, then runs:
 #   * the shared `dear-imgui-sys` build (ABI tests + packed validators),
 #   * the dependency-free bundled CPU smoke,
 #   * the `dear-imgui-ash` end-to-end rendering suite on lavapipe (both Vulkan
@@ -22,6 +22,11 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # Both jobs check imslug out under <workspace>/imslug; point the build script
+  # there instead of the local ../imslug development layout.
+  IMSLUG_SOURCE_DIR: ${{ github.workspace }}/imslug
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -53,11 +58,11 @@ jobs:
       - name: Dear ImGui pin drift (dear-imgui-sys == imslug IMSLUG_IMGUI_TAG)
         run: |
           SYS_DIR=$(cargo metadata --format-version 1 | python3 -c 'import json,os,sys; d=json.load(sys.stdin); print(os.path.dirname(next(p["manifest_path"] for p in d["packages"] if p["name"] == "dear-imgui-sys")))')
-          REV=$(grep -o 'imgui-revision = "[0-9a-f]*"' "$SYS_DIR/Cargo.toml" | cut -d'"' -f2)
-          TAG=$(grep -o 'IMSLUG_IMGUI_TAG "[^"]*"' imslug/CMakeLists.txt | cut -d'"' -f2)
+          REV=$(grep -o '^imgui-revision[[:space:]]*=[[:space:]]*"[0-9a-f]*"' "$SYS_DIR/Cargo.toml" | cut -d'"' -f2)
+          TAG=$(grep -o 'IMSLUG_IMGUI_TAG[[:space:]]*"[^"]*"' imslug/CMakeLists.txt | cut -d'"' -f2)
           # dear-imgui-sys vendors the docking branch: its commit differs from
           # the master tag imslug fetches, so compare the vendored version.
-          VERSION=$(grep -o '#define IMGUI_VERSION "[^"]*"' "$SYS_DIR/third-party/cimgui/imgui/imgui.h" | cut -d'"' -f2)
+          VERSION=$(grep -o '#define IMGUI_VERSION[[:space:]]*"[^"]*"' "$SYS_DIR/third-party/cimgui/imgui/imgui.h" | cut -d'"' -f2)
           echo "dear-imgui-sys=$VERSION ($REV) imslug=$TAG"
           test "v$VERSION" = "$TAG"
       - name: Format
