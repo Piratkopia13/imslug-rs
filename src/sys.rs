@@ -1,12 +1,9 @@
-//! Raw `extern "C"` declarations mirroring `imslug_c.h` (the core API).
+//! Raw `extern "C"` declarations mirroring `imslug_c.h`.
 //!
 //! Hand-written on purpose: the C API is small and stable, so the crate needs
 //! neither bindgen nor libclang. Field names and layouts follow the C header
-//! exactly (ABI-pinned by `tests/test_c_abi.c` in the imslug repo); the safe
-//! wrappers in the crate root are the intended entry points.
-//!
-//! The Vulkan entry points of `imslug_c.h` are not bound yet — they arrive
-//! with the renderer integration (see `docs/BINDINGS.md` in the imslug repo).
+//! exactly (ABI-pinned by `tests/test_c_abi.c` in the imslug repo and by the
+//! layout tests below); the safe wrappers are the intended entry points.
 
 #![allow(non_camel_case_types)]
 #![allow(non_snake_case)]
@@ -15,15 +12,30 @@
 use core::ffi::{c_char, c_int, c_void};
 
 /// Opaque Dear ImGui handles (definitions come from the app's ImGui binding;
-/// this crate's C++ shim provides the context).
+/// the crate's C++ shim provides the context in `bundled-imgui` builds).
 pub type ImFont = c_void;
 pub type ImFontConfig = c_void;
+pub type ImFontLoader = c_void;
 pub type ImDrawData = c_void;
 pub type ImDrawList = c_void;
 pub type ImDrawCmd = c_void;
 
-/// Matches `ImWchar` of the Dear ImGui build: 16-bit by default, 32-bit with
-/// `IMGUI_USE_WCHAR32` (required for non-BMP codepoints, e.g. color emoji).
+/// Opaque imslug handles.
+#[repr(C)]
+pub struct imslug_pools {
+    _private: [u8; 0],
+}
+
+#[repr(C)]
+pub struct imslug_glyph_instance {
+    _private: [u8; 0],
+}
+
+/// Matches `ImWchar` of the Dear ImGui build: 32-bit with `IMGUI_USE_WCHAR32`
+/// (the default here, and required by `dear-imgui-sys`), 16-bit otherwise.
+#[cfg(feature = "wchar32")]
+pub type imslug_wchar = u32;
+#[cfg(not(feature = "wchar32"))]
 pub type imslug_wchar = u16;
 
 /// Mirror of `imslug_config` (`int` booleans: 0 = false).
@@ -50,6 +62,85 @@ pub struct imslug_statistics {
     pub ColorLayers: u32,
 }
 
+/// Mirror of `imslug_batch` (one Slug draw run in a backend ring slot).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct imslug_batch {
+    pub Magic: u32,
+    pub FrameIndex: u32,
+    pub FirstInstance: u32,
+    pub InstanceCount: u32,
+    pub ClipMinX: f32,
+    pub ClipMinY: f32,
+    pub ClipMaxX: f32,
+    pub ClipMaxY: f32,
+}
+
+/// `IMSLUG_BATCH_MAGIC` ('IMSB').
+pub const IMSLUG_BATCH_MAGIC: u32 = 0x494D_5342;
+
+/// Mirror of `imslug_render_io`; every callback is nullable in C (a partial
+/// struct is rejected by `imslug_set_render_io`).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct imslug_render_io {
+    pub Name: *const c_char,
+    pub UserData: *mut c_void,
+    pub GetFrameIndex: Option<unsafe extern "C" fn(*mut c_void) -> u32>,
+    pub ReserveInstances:
+        Option<unsafe extern "C" fn(*mut c_void, u32, *mut u32) -> *mut imslug_glyph_instance>,
+    pub DrawBatch: Option<unsafe extern "C" fn(*mut c_void, *const imslug_batch)>,
+}
+
+/// Debug overlay flags (`IMSLUG_VULKAN_DEBUG_OVERLAY_*`).
+pub const IMSLUG_VULKAN_DEBUG_OVERLAY_NONE: u32 = 0;
+pub const IMSLUG_VULKAN_DEBUG_OVERLAY_GLYPH_BOUNDS: u32 = 1 << 0;
+pub const IMSLUG_VULKAN_DEBUG_OVERLAY_BAND_GRID: u32 = 1 << 1;
+pub const IMSLUG_VULKAN_DEBUG_OVERLAY_REF_HEAT: u32 = 1 << 2;
+
+#[cfg(feature = "vulkan")]
+pub mod vulkan_types {
+    use ash::vk;
+
+    /// Mirror of `imslug_vulkan_init_info`.
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct imslug_vulkan_init_info {
+        pub PhysicalDevice: vk::PhysicalDevice,
+        pub Device: vk::Device,
+        pub Queue: vk::Queue,
+        pub QueueFamily: u32,
+        pub Allocator: *const vk::AllocationCallbacks<'static>,
+        pub ImageCount: u32,
+        pub MSAASamples: vk::SampleCountFlags,
+        pub PipelineCache: vk::PipelineCache,
+        pub RenderPass: vk::RenderPass,
+        pub Subpass: u32,
+        pub UseDynamicRendering: core::ffi::c_int,
+        pub PipelineRenderingCreateInfo: vk::PipelineRenderingCreateInfo<'static>,
+        pub MaxInstancesPerFrame: u32,
+    }
+
+    /// Mirror of `imslug_vulkan_draw_info`.
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct imslug_vulkan_draw_info {
+        pub FrameIndex: u32,
+        pub RenderPass: vk::RenderPass,
+        pub Subpass: u32,
+        pub FirstInstance: u32,
+        pub InstanceCount: u32,
+        pub MVP: [f32; 16],
+        pub ViewportWidth: f32,
+        pub ViewportHeight: f32,
+        pub Scissor: vk::Rect2D,
+        pub DebugFlags: u32,
+    }
+}
+
+#[cfg(feature = "vulkan")]
+pub use vulkan_types::*;
+
 extern "C" {
     pub fn imslug_version_string() -> *const c_char;
     pub fn imslug_version_num() -> u32;
@@ -71,12 +162,138 @@ extern "C" {
         glyph_ranges: *const imslug_wchar,
     ) -> *mut ImFont;
     pub fn imslug_is_registered(font: *const ImFont) -> c_int;
+    pub fn imslug_is_packed_font_data(data: *const c_void, data_size: c_int) -> c_int;
+    pub fn imslug_validate_packed_font_data(
+        data: *const c_void,
+        data_size: c_int,
+        error_message: *mut c_char,
+        error_message_capacity: c_int,
+    ) -> c_int;
+    pub fn imslug_get_pools() -> *mut imslug_pools;
+    pub fn imslug_set_render_io(render_io: *const imslug_render_io) -> c_int;
+    pub fn imslug_get_font_loader() -> *const ImFontLoader;
+    pub fn imslug_prepare_font_config(font_config: *mut ImFontConfig);
     pub fn imslug_preprocess_draw_data(draw_data: *mut ImDrawData);
     pub fn imslug_draw_callback(parent_list: *const ImDrawList, cmd: *const ImDrawCmd);
     pub fn imslug_get_statistics(out: *mut imslug_statistics);
 
     // The crate's C++ shim (src/imslug_rs_shim.cpp): Dear ImGui context
-    // lifetime, since Dear ImGui itself is C++.
+    // lifetime and allocator for `bundled-imgui` builds (Dear ImGui itself is
+    // C++).
+    #[cfg(feature = "bundled-imgui")]
     pub fn imslug_rs_create_context() -> c_int;
+    #[cfg(feature = "bundled-imgui")]
     pub fn imslug_rs_destroy_context();
+    #[cfg(feature = "bundled-imgui")]
+    pub fn imslug_rs_imgui_alloc(size: usize) -> *mut c_void;
+    #[cfg(feature = "bundled-imgui")]
+    pub fn imslug_rs_imgui_free(ptr: *mut c_void);
+}
+
+#[cfg(feature = "vulkan")]
+extern "C" {
+    pub fn imslug_vulkan_init(init_info: *const imslug_vulkan_init_info) -> c_int;
+    pub fn imslug_vulkan_shutdown();
+    pub fn imslug_vulkan_upload_pools(
+        cmd: ash::vk::CommandBuffer,
+        pools: *mut imslug_pools,
+        frame_index: u32,
+    ) -> c_int;
+    pub fn imslug_vulkan_get_frames_in_flight() -> u32;
+    pub fn imslug_vulkan_get_instance_capacity() -> u32;
+    pub fn imslug_vulkan_get_instance_data(frame_index: u32) -> *mut imslug_glyph_instance;
+    pub fn imslug_vulkan_reserve_instances(
+        count: u32,
+        out_first_instance: *mut u32,
+    ) -> *mut imslug_glyph_instance;
+    pub fn imslug_vulkan_draw_info_default() -> imslug_vulkan_draw_info;
+    pub fn imslug_vulkan_draw(
+        cmd: ash::vk::CommandBuffer,
+        draw_info: *const imslug_vulkan_draw_info,
+    );
+    pub fn imslug_vulkan_build_ortho_mvp(
+        display_pos_x: f32,
+        display_pos_y: f32,
+        display_width: f32,
+        display_height: f32,
+        out_mvp: *mut f32,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::mem::{offset_of, size_of};
+
+    #[test]
+    fn c_api_struct_layouts_match_the_header() {
+        assert_eq!(size_of::<imslug_config>(), 6 * size_of::<u32>());
+        assert_eq!(offset_of!(imslug_config, EnableSlugForRegisteredFonts), 0);
+        assert_eq!(offset_of!(imslug_config, DebugDrawBounds), 4);
+        assert_eq!(offset_of!(imslug_config, EnableFineClipReconstruction), 8);
+        assert_eq!(offset_of!(imslug_config, MaxInstancesPerFrame), 12);
+        assert_eq!(offset_of!(imslug_config, MaxGlyphSlabs), 16);
+        assert_eq!(offset_of!(imslug_config, EnableColorFonts), 20);
+
+        assert_eq!(size_of::<imslug_statistics>(), 6 * size_of::<u32>());
+
+        assert_eq!(size_of::<imslug_batch>(), 32);
+        assert_eq!(offset_of!(imslug_batch, Magic), 0);
+        assert_eq!(offset_of!(imslug_batch, FrameIndex), 4);
+        assert_eq!(offset_of!(imslug_batch, FirstInstance), 8);
+        assert_eq!(offset_of!(imslug_batch, InstanceCount), 12);
+        assert_eq!(offset_of!(imslug_batch, ClipMinX), 16);
+        assert_eq!(offset_of!(imslug_batch, ClipMinY), 20);
+        assert_eq!(offset_of!(imslug_batch, ClipMaxX), 24);
+        assert_eq!(offset_of!(imslug_batch, ClipMaxY), 28);
+    }
+
+    #[cfg(all(feature = "wchar32", feature = "dear-imgui"))]
+    #[test]
+    fn wchar_matches_dear_imgui_wchar() {
+        assert_eq!(
+            size_of::<imslug_wchar>(),
+            size_of::<dear_imgui_sys::ImWchar>()
+        );
+    }
+
+    #[cfg(all(feature = "vulkan", target_pointer_width = "64"))]
+    #[test]
+    fn vulkan_struct_layouts_match_the_c_header() {
+        use ash::vk;
+
+        assert_eq!(offset_of!(imslug_vulkan_init_info, PhysicalDevice), 0);
+        assert_eq!(offset_of!(imslug_vulkan_init_info, Device), 8);
+        assert_eq!(offset_of!(imslug_vulkan_init_info, Queue), 16);
+        assert_eq!(offset_of!(imslug_vulkan_init_info, QueueFamily), 24);
+        assert_eq!(offset_of!(imslug_vulkan_init_info, Allocator), 32);
+        assert_eq!(offset_of!(imslug_vulkan_init_info, ImageCount), 40);
+        assert_eq!(offset_of!(imslug_vulkan_init_info, MSAASamples), 44);
+        assert_eq!(offset_of!(imslug_vulkan_init_info, PipelineCache), 48);
+        assert_eq!(offset_of!(imslug_vulkan_init_info, RenderPass), 56);
+        assert_eq!(offset_of!(imslug_vulkan_init_info, Subpass), 64);
+        assert_eq!(offset_of!(imslug_vulkan_init_info, UseDynamicRendering), 68);
+        assert_eq!(
+            offset_of!(imslug_vulkan_init_info, PipelineRenderingCreateInfo),
+            72
+        );
+        assert_eq!(
+            offset_of!(imslug_vulkan_init_info, MaxInstancesPerFrame),
+            112
+        );
+        assert_eq!(size_of::<imslug_vulkan_init_info>(), 120);
+
+        assert_eq!(offset_of!(imslug_vulkan_draw_info, FrameIndex), 0);
+        assert_eq!(offset_of!(imslug_vulkan_draw_info, RenderPass), 8);
+        assert_eq!(offset_of!(imslug_vulkan_draw_info, Subpass), 16);
+        assert_eq!(offset_of!(imslug_vulkan_draw_info, FirstInstance), 20);
+        assert_eq!(offset_of!(imslug_vulkan_draw_info, InstanceCount), 24);
+        assert_eq!(offset_of!(imslug_vulkan_draw_info, MVP), 28);
+        assert_eq!(offset_of!(imslug_vulkan_draw_info, ViewportWidth), 92);
+        assert_eq!(offset_of!(imslug_vulkan_draw_info, ViewportHeight), 96);
+        assert_eq!(offset_of!(imslug_vulkan_draw_info, Scissor), 100);
+        assert_eq!(offset_of!(imslug_vulkan_draw_info, DebugFlags), 116);
+        assert_eq!(size_of::<imslug_vulkan_draw_info>(), 120);
+        assert_eq!(size_of::<vk::Rect2D>(), 16);
+    }
 }

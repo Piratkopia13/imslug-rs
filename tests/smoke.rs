@@ -1,9 +1,12 @@
-// imslug-rs — smoke test (M6 scope).
+// imslug-rs — bundled-build smoke test.
 //
-// Links the crate, creates a Dear ImGui context, initializes imslug, adds a
-// font from the imslug test fonts, checks registration + statistics and shuts
-// down cleanly. Rendering is intentionally out of scope (see the crate docs
-// and docs/BINDINGS.md in the imslug repo).
+// Links the crate, creates a Dear ImGui context (through the crate's shim),
+// initializes imslug, adds a font from the imslug test fonts, checks
+// registration + statistics and shuts down cleanly. Runs with
+// `--no-default-features --features bundled-imgui,wchar32`; the default
+// (dear-imgui) build owns the context through dear-imgui-rs instead.
+
+#![cfg(feature = "bundled-imgui")]
 
 use std::path::PathBuf;
 
@@ -42,6 +45,20 @@ fn smoke_link_context_font_shutdown() {
     assert!(
         imslug::is_registered(font),
         "the font must be Slug-registered"
+    );
+
+    // The memory path copies the bytes into ImGui-owned memory (the atlas
+    // frees them with its own allocator when the context is destroyed).
+    let bytes = std::fs::read(&path).expect("reading the test font");
+    let memory_font =
+        imslug::add_font_from_memory_ttf(&bytes, 18.0).expect("adding the font from memory");
+    assert!(
+        imslug::is_registered(memory_font),
+        "the in-memory font must be Slug-registered"
+    );
+    assert!(
+        imslug::add_font_from_memory_ttf(&bytes[..100], 18.0).is_none(),
+        "too-short font data must be rejected before ImGui asserts"
     );
 
     let stats = imslug::get_statistics();

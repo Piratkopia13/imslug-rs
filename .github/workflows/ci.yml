@@ -1,0 +1,91 @@
+# imslug-rs CI — shared-build + headless Vulkan checks.
+#
+# The crate links the sibling imslug checkout through CMake. CI checks both
+# repositories out side by side (imslug in the `imslug/` subdirectory, which is
+# the crate's default source path) and runs:
+#   * the shared `dear-imgui-sys` build (ABI tests + packed validators),
+#   * the dependency-free bundled CPU smoke,
+#   * the `dear-imgui-ash` end-to-end rendering suite on lavapipe (both Vulkan
+#     render paths, 1x/2x/3x parity, packed asset, mixed fallback, overflow),
+#   * a Windows MSVC shared-build test without the Vulkan backend.
+#
+# The crate keeps `publish = false`; tags/releases are out of scope.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (shared Dear ImGui + lavapipe)
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout imslug-rs
+        uses: actions/checkout@v7
+      - name: Checkout imslug
+        uses: actions/checkout@v7
+        with:
+          repository: Piratkopia13/imslug
+          path: imslug
+      - name: Install Vulkan (loader + lavapipe + validation) and CMake deps
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libvulkan-dev vulkan-tools mesa-vulkan-drivers vulkan-validationlayers
+          vulkaninfo --summary || true
+      - name: Rust toolchain
+        run: rustup component add rustfmt clippy
+      - name: Dear ImGui pin drift (dear-imgui-sys == imslug IMSLUG_IMGUI_TAG)
+        run: |
+          SYS_DIR=$(cargo metadata --format-version 1 | python3 -c 'import json,os,sys; d=json.load(sys.stdin); print(os.path.dirname(next(p["manifest_path"] for p in d["packages"] if p["name"] == "dear-imgui-sys")))')
+          REV=$(grep -o 'imgui-revision = "[0-9a-f]*"' "$SYS_DIR/Cargo.toml" | cut -d'"' -f2)
+          TAG=$(grep -o 'IMSLUG_IMGUI_TAG "[^"]*"' imslug/CMakeLists.txt | cut -d'"' -f2)
+          # dear-imgui-sys vendors the docking branch: its commit differs from
+          # the master tag imslug fetches, so compare the vendored version.
+          VERSION=$(grep -o '#define IMGUI_VERSION "[^"]*"' "$SYS_DIR/third-party/cimgui/imgui/imgui.h" | cut -d'"' -f2)
+          echo "dear-imgui-sys=$VERSION ($REV) imslug=$TAG"
+          test "v$VERSION" = "$TAG"
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --all-targets --features dear-imgui-ash -- -D warnings
+      - name: Shared build + ABI/packed tests
+        run: cargo test
+      - name: Bundled CPU smoke
+        run: cargo test --no-default-features --features bundled-imgui,wchar32
+      - name: Headless Vulkan end-to-end
+        run: IMSLUG_REQUIRE_VULKAN=1 cargo test --features dear-imgui-ash --test vulkan_render -- --nocapture
+      - name: All tests with the ash bridge feature
+        run: cargo test --features dear-imgui-ash
+
+  windows:
+    name: Windows (MSVC, shared Dear ImGui)
+    timeout-minutes: 60
+    runs-on: windows-latest
+    steps:
+      - name: Checkout imslug-rs
+        uses: actions/checkout@v7
+      - name: Checkout imslug
+        uses: actions/checkout@v7
+        with:
+          repository: Piratkopia13/imslug
+          path: imslug
+      - name: Shared build + ABI/packed tests (no Vulkan backend)
+        run: cargo test --no-default-features --features dear-imgui
+      - name: Bundled CPU smoke
+        run: cargo test --no-default-features --features bundled-imgui,wchar32

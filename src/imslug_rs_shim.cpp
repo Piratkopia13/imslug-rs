@@ -18,3 +18,11 @@ extern "C" void imslug_rs_destroy_context(void) {
   if (ImGui::GetCurrentContext() != nullptr)
     ImGui::DestroyContext();
 }
+
+// ImGui-owned font memory: the atlas frees AddFontFromMemoryTTF data with the
+// same allocator, so a safe wrapper must not hand it Rust-owned bytes.
+extern "C" void *imslug_rs_imgui_alloc(size_t size) {
+  return ImGui::MemAlloc(size);
+}
+
+extern "C" void imslug_rs_imgui_free(void *ptr) { ImGui::MemFree(ptr); }

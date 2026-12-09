@@ -8,10 +8,28 @@ publish = false
 # Native link key: only one crate may link imslug into a binary.
 links = "imslug"
 
+[features]
+# Default: link the imslug C/C++ core against the Dear ImGui build owned by
+# `dear-imgui-sys`, and build the standalone Vulkan backend.
+default = ["vulkan", "dear-imgui"]
+vulkan = ["dep:ash"]
+# Shared Dear ImGui (dear-imgui-sys owns the symbols and headers).
+dear-imgui = ["dep:dear-imgui-sys", "wchar32"]
+# Safe bridge to dear-imgui-rs + dear-imgui-ash (the Rust renderer).
+dear-imgui-ash = ["vulkan", "dear-imgui", "dep:dear-imgui-rs", "dep:dear-imgui-ash"]
+# Standalone smoke builds: imslug's CMake project builds Dear ImGui itself.
+bundled-imgui = []
+# 32-bit imslug_wchar / IMGUI_USE_WCHAR32. Implied by `dear-imgui`.
+wchar32 = []
+
 [build-dependencies]
 cc = "1"
 
 [dependencies]
+ash = { version = "0.38", optional = true, default-features = false, features = ["debug", "loaded", "std"] }
+dear-imgui-sys = { version = "0.20", optional = true, default-features = false }
+dear-imgui-rs = { version = "0.20", optional = true, default-features = false }
+dear-imgui-ash = { version = "0.20", optional = true, default-features = false, features = ["render-pass", "dynamic-rendering"] }
 
 [profile.release]
 lto = false
