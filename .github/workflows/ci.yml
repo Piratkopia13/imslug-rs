@@ -36,7 +36,7 @@ jobs:
   linux:
     name: Linux (shared Dear ImGui + lavapipe)
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout imslug-rs
         uses: actions/checkout@v7
@@ -55,16 +55,21 @@ jobs:
           vulkaninfo --summary || true
       - name: Rust toolchain
         run: rustup component add rustfmt clippy
-      - name: Dear ImGui pin drift (dear-imgui-sys == imslug IMSLUG_IMGUI_TAG)
+      - name: Dear ImGui compatibility (dear-imgui-sys version is verified by imslug)
         run: |
           SYS_DIR=$(cargo metadata --format-version 1 | python3 -c 'import json,os,sys; d=json.load(sys.stdin); print(os.path.dirname(next(p["manifest_path"] for p in d["packages"] if p["name"] == "dear-imgui-sys")))')
           REV=$(grep -o '^imgui-revision[[:space:]]*=[[:space:]]*"[0-9a-f]*"' "$SYS_DIR/Cargo.toml" | cut -d'"' -f2)
           TAG=$(grep -o 'IMSLUG_IMGUI_TAG[[:space:]]*"[^"]*"' imslug/CMakeLists.txt | cut -d'"' -f2)
+          SUPPORTED=$(grep -o 'IMSLUG_IMGUI_VERIFIED_VERSIONS[[:space:]]*"[^"]*"' imslug/CMakeLists.txt | cut -d'"' -f2)
           # dear-imgui-sys vendors the docking branch: its commit differs from
-          # the master tag imslug fetches, so compare the vendored version.
+          # the master tag imslug fetches, so compare the vendored version
+          # against imslug's verified-version list.
           VERSION=$(grep -o '#define IMGUI_VERSION[[:space:]]*"[^"]*"' "$SYS_DIR/third-party/cimgui/imgui/imgui.h" | cut -d'"' -f2)
-          echo "dear-imgui-sys=$VERSION ($REV) imslug=$TAG"
-          test "v$VERSION" = "$TAG"
+          echo "dear-imgui-sys=$VERSION ($REV) imslug standalone=$TAG verified=$SUPPORTED"
+          if ! printf '%s\n' "$SUPPORTED" | tr ';' '\n' | grep -Fxq "$VERSION"; then
+            echo "::error::dear-imgui-sys reports '$VERSION', not in imslug's verified list '$SUPPORTED'"
+            exit 1
+          fi
       - name: Format
         run: cargo fmt --all -- --check
       - name: Clippy
