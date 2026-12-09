@@ -2,6 +2,7 @@
 name = "imslug"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.95"
 description = "Rust wrapper for imslug - Slug-based GPU text rendering for Dear ImGui"
 license = "MIT"
 publish = false
@@ -27,9 +28,9 @@ cc = "1"
 
 [dependencies]
 ash = { version = "0.38", optional = true, default-features = false, features = ["debug", "loaded", "std"] }
-dear-imgui-sys = { version = "0.20", optional = true, default-features = false }
-dear-imgui-rs = { version = "0.20", optional = true, default-features = false }
-dear-imgui-ash = { version = "0.20", optional = true, default-features = false, features = ["render-pass", "dynamic-rendering"] }
+dear-imgui-sys = { version = "0.23", optional = true, default-features = false }
+dear-imgui-rs = { version = "0.23", optional = true, default-features = false }
+dear-imgui-ash = { version = "0.23", optional = true, default-features = false, features = ["render-pass", "dynamic-rendering"] }
 
 [profile.release]
 lto = false

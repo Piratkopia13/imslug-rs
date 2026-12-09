@@ -26,8 +26,77 @@ pub struct imslug_pools {
     _private: [u8; 0],
 }
 
+/// Frozen glyph-instance layout (`imslug_core.h` / `ImSlugGlyphInstance`).
 #[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct imslug_glyph_instance {
+    pub EmMinX: f32,
+    pub EmMinY: f32,
+    pub EmMaxX: f32,
+    pub EmMaxY: f32,
+    pub ScreenMinX: f32,
+    pub ScreenMinY: f32,
+    pub ScreenMaxX: f32,
+    pub ScreenMaxY: f32,
+    pub Jac00: f32,
+    pub Jac01: f32,
+    pub Jac10: f32,
+    pub Jac11: f32,
+    pub BandScaleX: f32,
+    pub BandScaleY: f32,
+    pub BandOffsetX: f32,
+    pub BandOffsetY: f32,
+    pub GlyphLocX: u32,
+    pub GlyphLocY: u32,
+    pub BandMaxWord: u32,
+    pub ColorR: f32,
+    pub ColorG: f32,
+    pub ColorB: f32,
+    pub ColorA: f32,
+    pub PaintIndex: u32,
+}
+
+/// Mirror of `imslug_core_config`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct imslug_core_config {
+    pub MaxGlyphSlabs: u32,
+    pub EnableColorFonts: c_int,
+    pub DebugDrawBounds: c_int,
+}
+
+/// Mirror of `imslug_core_font_metrics`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct imslug_core_font_metrics {
+    pub UnitsPerEm: c_int,
+    pub HheaAscent: c_int,
+    pub HheaDescent: c_int,
+    pub PixelsPerEm: f32,
+    pub ScaleForPixelHeight: f32,
+    pub Ascent: f32,
+    pub Descent: f32,
+}
+
+/// Mirror of `imslug_core_glyph_metrics`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct imslug_core_glyph_metrics {
+    pub AdvanceX: f32,
+    pub X0: f32,
+    pub Y0: f32,
+    pub X1: f32,
+    pub Y1: f32,
+    pub AdvanceEm: f32,
+    pub MinX: f32,
+    pub MinY: f32,
+    pub MaxX: f32,
+    pub MaxY: f32,
+}
+
+/// Opaque `imslug_core_font*`.
+#[repr(C)]
+pub struct imslug_core_font {
     _private: [u8; 0],
 }
 
@@ -177,6 +246,49 @@ extern "C" {
     pub fn imslug_draw_callback(parent_list: *const ImDrawList, cmd: *const ImDrawCmd);
     pub fn imslug_get_statistics(out: *mut imslug_statistics);
 
+    // Non-ImGui core text API (imslug_core.h).
+    pub fn imslug_core_config_default() -> imslug_core_config;
+    pub fn imslug_core_init(config: imslug_core_config) -> c_int;
+    pub fn imslug_core_shutdown();
+    pub fn imslug_core_is_initialized() -> c_int;
+    pub fn imslug_core_get_pools() -> *mut imslug_pools;
+    pub fn imslug_core_create_font_from_memory(
+        data: *const c_void,
+        data_size: c_int,
+        font_index: c_int,
+        copy_data: c_int,
+    ) -> *mut imslug_core_font;
+    pub fn imslug_core_create_font_from_file_ttf(
+        path: *const c_char,
+        font_index: c_int,
+    ) -> *mut imslug_core_font;
+    pub fn imslug_core_destroy_font(font: *mut imslug_core_font);
+    pub fn imslug_core_get_font_metrics(
+        font: *const imslug_core_font,
+        bake_size_pixels: f32,
+        out_metrics: *mut imslug_core_font_metrics,
+    ) -> c_int;
+    pub fn imslug_core_get_glyph_index(font: *const imslug_core_font, codepoint: u32) -> c_int;
+    pub fn imslug_core_get_glyph_metrics(
+        font: *const imslug_core_font,
+        codepoint: u32,
+        bake_size_pixels: f32,
+        out_metrics: *mut imslug_core_glyph_metrics,
+    ) -> c_int;
+    pub fn imslug_core_build_glyph_instances(
+        font: *mut imslug_core_font,
+        codepoint: u32,
+        pen_x: f32,
+        pen_y: f32,
+        pixels_per_em: f32,
+        r: f32,
+        g: f32,
+        b: f32,
+        a: f32,
+        out_instances: *mut imslug_glyph_instance,
+        capacity: c_int,
+    ) -> c_int;
+
     // The crate's C++ shim (src/imslug_rs_shim.cpp): Dear ImGui context
     // lifetime and allocator for `bundled-imgui` builds (Dear ImGui itself is
     // C++).
@@ -236,6 +348,25 @@ mod tests {
         assert_eq!(offset_of!(imslug_config, EnableColorFonts), 20);
 
         assert_eq!(size_of::<imslug_statistics>(), 6 * size_of::<u32>());
+
+        assert_eq!(size_of::<imslug_glyph_instance>(), 96);
+        assert_eq!(offset_of!(imslug_glyph_instance, ScreenMinX), 16);
+        assert_eq!(offset_of!(imslug_glyph_instance, Jac00), 32);
+        assert_eq!(offset_of!(imslug_glyph_instance, BandScaleX), 48);
+        assert_eq!(offset_of!(imslug_glyph_instance, GlyphLocX), 64);
+        assert_eq!(offset_of!(imslug_glyph_instance, BandMaxWord), 72);
+        assert_eq!(offset_of!(imslug_glyph_instance, ColorR), 76);
+        assert_eq!(offset_of!(imslug_glyph_instance, PaintIndex), 92);
+
+        assert_eq!(size_of::<imslug_core_config>(), 3 * size_of::<u32>());
+        assert_eq!(
+            size_of::<imslug_core_font_metrics>(),
+            3 * size_of::<i32>() + 4 * size_of::<f32>()
+        );
+        assert_eq!(
+            size_of::<imslug_core_glyph_metrics>(),
+            10 * size_of::<f32>()
+        );
 
         assert_eq!(size_of::<imslug_batch>(), 32);
         assert_eq!(offset_of!(imslug_batch, Magic), 0);

@@ -3,11 +3,13 @@
 Rust wrapper for **imslug** — Slug-based GPU text rendering for Dear ImGui
 (local sibling checkout: `../imslug`).
 
-Status: core API, standalone Vulkan backend and a `dear-imgui-rs` +
-`dear-imgui-ash` bridge, covered by a headless visual-parity suite. The crate
-links the imslug C library (built through its CMake project) against the Dear
-ImGui build owned by `dear-imgui-sys`, so the whole binary shares one ImGui
-instance and one set of symbols.
+Status: core API, standalone Vulkan backend, a **non-ImGui text API**
+(`imslug::text`) and a `dear-imgui-rs` 0.23 + `dear-imgui-ash` 0.23 bridge,
+covered by a headless visual-parity suite. The crate links the imslug C library
+(built through its CMake project) against the Dear ImGui build owned by
+`dear-imgui-sys`, so the whole binary shares one ImGui instance and one set of
+symbols. The adapter selects the Dear ImGui 1.92 or 1.93 `ImFontLoader` shape at
+compile time, so the standalone 1.92.9b build keeps working.
 
 ## Features
 
@@ -54,12 +56,44 @@ imslug pool upload and the draw-data pre-pass; `cmd_draw` wraps
 record their instanced draws. The application still owns the device, render
 pass / dynamic-rendering scope, command buffers, fences and viewport.
 
+## Non-ImGui text (`imslug::text`)
+
+The core API needs no `Context`, `ImFont` or `ImDrawData`, and shares the same
+font parser, glyph records, pools and frozen instance layout:
+
+```rust
+use imslug::text;
+
+assert!(text::init(text::config_default()));
+let mut font = text::Font::from_file_ttf("fonts/Inter.ttf", 0).expect("font");
+let metrics = font.metrics(18.0).expect("metrics");
+let mut instances = [text::GlyphInstance::default(); 16];
+let count = font.build_instances(
+    'A' as u32,
+    pen_x,
+    pen_y,
+    18.0,
+    [1.0; 4],
+    &mut instances,
+);
+// Reserve `count` records through imslug_vulkan_reserve_instances (or the
+// OpenGL equivalent), copy them, then draw with the standalone backend.
+```
+
+`text::init` is idempotent (the first configuration wins) and shares one core
+state with `imslug::init`, so an engine can use both paths; a repeated
+`imslug::init` keeps its historical reinitialize behavior. Core fonts are
+standalone: dropping `Font` destroys them and they are not owned by the ImGui
+atlas. Placement is an axis-aligned scale+translate, matching the Slug shader;
+color glyphs emit one instance per layer.
+
 ## Build and test
 
 ```sh
 cargo test                                                   # default features
 cargo test --no-default-features --features bundled-imgui,wchar32
 cargo test --features dear-imgui-ash                         # includes the Vulkan suite
+cargo test --test text_core                                  # non-ImGui core text, no GPU
 IMSLUG_REQUIRE_VULKAN=1 cargo test --features dear-imgui-ash --test vulkan_render
 ```
 
@@ -85,8 +119,10 @@ Overrides (environment):
 
 * `src/sys.rs` — hand-written `extern "C"` declarations mirroring `imslug_c.h`
   plus ABI layout tests.
-* `src/lib.rs` — safe core wrapper (`Config`, `Font`, packed-asset validation,
-  stats, version, the font-loader handle).
+* `src/lib.rs` — ImGui-facing core wrapper (`Config`, `Font`, packed-asset
+  validation, stats, version, the font-loader handle).
+* `src/text.rs` — safe non-ImGui core text API (`text::Font`, metrics and
+  glyph-instance emission).
 * `src/vulkan.rs` — standalone Vulkan lifetime, frame scope and `RenderIO`
   trampolines.
 * `src/dear_imgui_ash.rs` — `dear-imgui-rs` font registration and the
@@ -95,7 +131,8 @@ Overrides (environment):
 * `build.rs` — CMake configure/build, define/CRT alignment, link flags.
 * `tests/vulkan_render.rs` — headless visual parity, packed asset, mixed
   fallback, overflow and overlay.
-* `tests/packed.rs` — `.imslug` validation; `tests/smoke.rs` — bundled CPU smoke.
+* `tests/text_core.rs` — non-ImGui core text; `tests/packed.rs` — `.imslug`
+  validation; `tests/smoke.rs` — bundled CPU smoke.
 
 ## License
 

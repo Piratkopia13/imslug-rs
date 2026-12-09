@@ -35,6 +35,7 @@ compile_error!(
 );
 
 pub mod sys;
+pub mod text;
 
 // Re-export the shared Dear ImGui binding. Besides being useful to callers,
 // this keeps the `dear-imgui-sys` rlib (and its native `-ldear_imgui` link
