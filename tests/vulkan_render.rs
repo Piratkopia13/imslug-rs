@@ -39,7 +39,9 @@ const FONT_SIZE: f32 = 17.0;
 static VALIDATION_ERRORS: AtomicUsize = AtomicUsize::new(0);
 
 fn imslug_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../imslug")
+    std::env::var_os("IMSLUG_SOURCE_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../imslug"))
 }
 
 fn font_path() -> PathBuf {
@@ -1141,7 +1143,9 @@ fn vulkan_end_to_end() {
     assert!(packed.stats.Instances > 0);
     assert!(packed
         .pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .any(|pixel| pixel[0] > 60 || pixel[1] > 60 || pixel[2] > 60));
 
     let mixed = run_variant(
@@ -1162,7 +1166,9 @@ fn vulkan_end_to_end() {
     );
     assert!(mixed
         .pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .any(|pixel| pixel[0] > 60 || pixel[1] > 60 || pixel[2] > 60));
 
     let overflow = run_variant(
@@ -1183,7 +1189,9 @@ fn vulkan_end_to_end() {
     );
     assert!(overflow
         .pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .any(|pixel| pixel[0] > 60 || pixel[1] > 60 || pixel[2] > 60));
 
     let overlay = run_variant(
@@ -1201,7 +1209,9 @@ fn vulkan_end_to_end() {
     assert!(overlay.stats.Instances > 0);
     assert!(overlay
         .pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .any(|pixel| pixel[0] > 60 || pixel[1] > 60 || pixel[2] > 60));
 
     // ~5k glyphs: the default adaptive ring must fit the frame with no drops.
@@ -1224,7 +1234,9 @@ fn vulkan_end_to_end() {
     );
     assert!(stress
         .pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .any(|pixel| pixel[0] > 60 || pixel[1] > 60 || pixel[2] > 60));
 
     let errors = VALIDATION_ERRORS.load(Ordering::Relaxed);

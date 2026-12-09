@@ -14,7 +14,10 @@ fn font_path() -> PathBuf {
     if let Ok(path) = std::env::var("IMSLUG_RS_FONT") {
         return PathBuf::from(path);
     }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../imslug/tests/fonts/Roboto-Regular.ttf")
+    let imslug_dir = std::env::var_os("IMSLUG_SOURCE_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../imslug"));
+    imslug_dir.join("tests/fonts/Roboto-Regular.ttf")
 }
 
 #[test]

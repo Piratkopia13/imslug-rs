@@ -2,12 +2,18 @@
 
 use std::path::PathBuf;
 
+fn imslug_dir() -> PathBuf {
+    std::env::var_os("IMSLUG_SOURCE_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../imslug"))
+}
+
 fn asset_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../imslug/tests/assets/Roboto-ASCII.imslug")
+    imslug_dir().join("tests/assets/Roboto-ASCII.imslug")
 }
 
 fn ttf_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../imslug/tests/fonts/Roboto-Regular.ttf")
+    imslug_dir().join("tests/fonts/Roboto-Regular.ttf")
 }
 
 #[test]
