@@ -1,7 +1,8 @@
 # imslug-rs
 
 Rust wrapper for **imslug** — Slug-based GPU text rendering for Dear ImGui
-(local sibling checkout: `../imslug`).
+(local sibling checkout `../imslug`, or the `imslug/` submodule in git
+checkouts).
 
 Status: core API, standalone Vulkan backend, a **non-ImGui text API**
 (`imslug::text`) and a `dear-imgui-rs` 0.23 + `dear-imgui-ash` 0.23 bridge,
@@ -108,7 +109,7 @@ Overrides (environment):
 
 | Variable | Meaning |
 |---|---|
-| `IMSLUG_SOURCE_DIR` | imslug checkout to build (default `../imslug`). |
+| `IMSLUG_SOURCE_DIR` | imslug checkout to build (default: sibling `../imslug`, else the vendored `imslug/` submodule). |
 | `IMSLUG_RS_BUILD_DIR` | CMake build dir (default `target/imslug-cmake` for `dear-imgui`, `...-bundled` / `...-core` for the other modes). |
 | `IMSLUG_IMGUI_DIR` | `bundled-imgui` Dear ImGui checkout (default: CMake fetches the pinned tag). |
 | `IMSLUG_CMAKE` | `cmake` executable to use. |

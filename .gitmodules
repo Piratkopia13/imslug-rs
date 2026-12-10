@@ -1,0 +1,4 @@
+[submodule "imslug"]
+	path = imslug
+	url = https://github.com/Piratkopia13/imslug.git
+	branch = main

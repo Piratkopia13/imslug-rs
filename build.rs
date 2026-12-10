@@ -3,7 +3,9 @@
 // Builds the imslug C++ library through its CMake project into
 // `target/imslug-cmake` (dear-imgui), `target/imslug-cmake-bundled`, or
 // `target/imslug-cmake-core` (override the source tree with IMSLUG_SOURCE_DIR,
-// the build dir with IMSLUG_RS_BUILD_DIR).
+// the build dir with IMSLUG_RS_BUILD_DIR). The source defaults to the sibling
+// `../imslug` development checkout, then to the `imslug/` submodule that Cargo
+// checks out for git dependencies.
 //
 // Two Dear ImGui ownership modes:
 //   * `dear-imgui` (default): `dear-imgui-sys` owns the Dear ImGui headers and
@@ -140,14 +142,18 @@ fn main() {
 
     let manifest_dir =
         PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR is set"));
+    let sibling_imslug = manifest_dir
+        .parent()
+        .expect("the crate lives in a directory")
+        .join("imslug");
     let imslug_dir = env::var_os("IMSLUG_SOURCE_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            manifest_dir
-                .parent()
-                .expect("the crate lives in a directory")
-                .join("imslug")
-        });
+        .or_else(|| {
+            [sibling_imslug.clone(), manifest_dir.join("imslug")]
+                .into_iter()
+                .find(|dir| dir.join("imslug_c.h").exists())
+        })
+        .unwrap_or(sibling_imslug);
     assert!(
         imslug_dir.join("imslug_c.h").exists(),
         "no imslug checkout at {} - set IMSLUG_SOURCE_DIR",
