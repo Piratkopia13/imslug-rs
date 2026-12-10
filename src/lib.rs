@@ -34,6 +34,7 @@ compile_error!(
      shared dear-imgui-sys build or imslug's bundled build"
 );
 
+pub mod detached;
 pub mod sys;
 pub mod text;
 
@@ -293,13 +294,42 @@ pub fn slug_font_loader_raw() -> *const core::ffi::c_void {
 }
 
 /// The typed `dear_imgui_rs::FontLoader` for `dear-imgui-rs`'s font atlas.
-#[cfg(feature = "dear-imgui-ash")]
+#[cfg(feature = "dear-imgui-rs")]
 pub fn slug_font_loader() -> &'static dear_imgui_rs::FontLoader {
     let raw = slug_font_loader_raw();
     assert!(!raw.is_null(), "imslug returned a null font loader");
     // SAFETY: the loader is a static C++ object; all callbacks are valid for
     // 'static. From_raw only crosses the opaque C handle boundary.
     unsafe { dear_imgui_rs::FontLoader::from_raw(raw.cast()) }
+}
+
+/// Adds TTF/OTF or `.imslug` bytes to a `dear-imgui-rs` atlas with imslug's
+/// loader. Returns the atlas-validated `FontId`; the first font added becomes
+/// the context's default font.
+#[cfg(feature = "dear-imgui-rs")]
+pub fn dear_imgui_add_font_from_memory(
+    ctx: &dear_imgui_rs::Context,
+    data: &[u8],
+    size_pixels: f32,
+) -> dear_imgui_rs::FontId {
+    // SAFETY: `add_font` copies the bytes into the atlas; the native loader
+    // reads them during the call. Both TTF and `.imslug` assets are handled by
+    // the Slug loader.
+    let source = unsafe { dear_imgui_rs::FontSource::ttf_data_with_size(data, size_pixels) }
+        .with_config(dear_imgui_rs::FontConfig::new().font_loader(slug_font_loader()));
+    ctx.font_atlas().add_font(&[source])
+}
+
+/// Reads a font file and adds it through
+/// [`dear_imgui_add_font_from_memory`].
+#[cfg(feature = "dear-imgui-rs")]
+pub fn dear_imgui_add_font_from_file_ttf(
+    ctx: &dear_imgui_rs::Context,
+    path: impl AsRef<Path>,
+    size_pixels: f32,
+) -> Option<dear_imgui_rs::FontId> {
+    let data = std::fs::read(path).ok()?;
+    Some(dear_imgui_add_font_from_memory(ctx, &data, size_pixels))
 }
 
 /// Dear ImGui context lifetime through the crate's C++ shim (`bundled-imgui`).

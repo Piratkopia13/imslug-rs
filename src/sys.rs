@@ -56,6 +56,62 @@ pub struct imslug_glyph_instance {
     pub PaintIndex: u32,
 }
 
+/// Mirror of `imslug_pool_dirty_snapshot`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct imslug_pool_dirty_snapshot {
+    pub CurveTexels: *const u16,
+    pub CurveWidth: c_int,
+    pub CurveHeight: c_int,
+    pub CurveUsedRows: c_int,
+    pub CurveDirtyRowMin: c_int,
+    pub CurveDirtyRowMax: c_int,
+
+    pub BandTexels: *const u16,
+    pub BandWidth: c_int,
+    pub BandHeight: c_int,
+    pub BandUsedRows: c_int,
+    pub BandDirtyRowMin: c_int,
+    pub BandDirtyRowMax: c_int,
+
+    pub PaintBytes: *const c_void,
+    pub PaintCount: c_int,
+    pub PaintRecordSize: c_int,
+    pub PaintDirtyRecordMin: c_int,
+    pub PaintDirtyRecordMax: c_int,
+}
+
+/// Mirror of `imslug_draw_vert` (20 bytes: pos.xy, uv.xy, RGBA8 color).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct imslug_draw_vert {
+    pub PosX: f32,
+    pub PosY: f32,
+    pub UvX: f32,
+    pub UvY: f32,
+    pub Col: u32,
+}
+
+/// `IMSLUG_OP_GEOMETRY`.
+pub const IMSLUG_OP_GEOMETRY: u32 = 0;
+/// `IMSLUG_OP_SLUG_BATCH`.
+pub const IMSLUG_OP_SLUG_BATCH: u32 = 1;
+
+/// Mirror of `imslug_extracted_op`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct imslug_extracted_op {
+    pub Kind: u32,
+    pub IdxOffset: u32,
+    pub ElemCount: u32,
+    pub FirstInstance: u32,
+    pub InstanceCount: u32,
+    pub ClipMinX: f32,
+    pub ClipMinY: f32,
+    pub ClipMaxX: f32,
+    pub ClipMaxY: f32,
+}
+
 /// Mirror of `imslug_core_config`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -289,6 +345,32 @@ extern "C" {
         capacity: c_int,
     ) -> c_int;
 
+    pub fn imslug_core_get_pool_dirty_snapshot(
+        pools: *const imslug_pools,
+        out_snapshot: *mut imslug_pool_dirty_snapshot,
+    ) -> c_int;
+    pub fn imslug_core_clear_pool_dirty(pools: *mut imslug_pools);
+
+    pub fn imslug_extract_draw_cmd(
+        verts: *const imslug_draw_vert,
+        vert_count: u32,
+        indices: *const u16,
+        idx_count: u32,
+        vtx_offset: u32,
+        idx_offset: u32,
+        elem_count: u32,
+        clip_min_x: f32,
+        clip_min_y: f32,
+        clip_max_x: f32,
+        clip_max_y: f32,
+        out_ops: *mut imslug_extracted_op,
+        op_cap: u32,
+        out_op_count: *mut u32,
+        out_instances: *mut imslug_glyph_instance,
+        instance_cap: u32,
+        out_instance_count: *mut u32,
+    ) -> c_int;
+
     // The crate's C++ shim (src/imslug_rs_shim.cpp): Dear ImGui context
     // lifetime and allocator for `bundled-imgui` builds (Dear ImGui itself is
     // C++).
@@ -357,6 +439,24 @@ mod tests {
         assert_eq!(offset_of!(imslug_glyph_instance, BandMaxWord), 72);
         assert_eq!(offset_of!(imslug_glyph_instance, ColorR), 76);
         assert_eq!(offset_of!(imslug_glyph_instance, PaintIndex), 92);
+
+        assert_eq!(size_of::<imslug_draw_vert>(), 20);
+        assert_eq!(offset_of!(imslug_draw_vert, UvX), 8);
+        assert_eq!(offset_of!(imslug_draw_vert, Col), 16);
+        assert_eq!(size_of::<imslug_extracted_op>(), 36);
+        assert_eq!(offset_of!(imslug_extracted_op, FirstInstance), 12);
+        assert_eq!(offset_of!(imslug_extracted_op, ClipMinX), 20);
+
+        #[cfg(target_pointer_width = "64")]
+        {
+            assert_eq!(offset_of!(imslug_pool_dirty_snapshot, BandTexels), 32);
+            assert_eq!(offset_of!(imslug_pool_dirty_snapshot, PaintBytes), 64);
+            assert_eq!(
+                offset_of!(imslug_pool_dirty_snapshot, PaintDirtyRecordMax),
+                84
+            );
+            assert_eq!(size_of::<imslug_pool_dirty_snapshot>(), 88);
+        }
 
         assert_eq!(size_of::<imslug_core_config>(), 3 * size_of::<u32>());
         assert_eq!(

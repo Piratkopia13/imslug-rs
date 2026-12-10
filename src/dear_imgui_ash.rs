@@ -17,7 +17,10 @@
 
 use dear_imgui_ash::{AshRenderer, RendererError, TextureRetirementBatch};
 use dear_imgui_rs::render::{PendingFrame, ReconciledFrame};
-use dear_imgui_rs::{Context, FontConfig, FontId, FontSource};
+
+pub use crate::dear_imgui_add_font_from_file_ttf as add_font_from_file_ttf;
+pub use crate::dear_imgui_add_font_from_memory as add_font_from_memory;
+pub use crate::slug_font_loader;
 
 use crate::vulkan::{FrameDrawParams, VulkanBackend, VulkanError, VulkanInitInfo};
 
@@ -59,34 +62,6 @@ impl From<VulkanError> for BridgeError {
     fn from(error: VulkanError) -> Self {
         Self::Vulkan(error)
     }
-}
-
-/// Adds a TTF/OTF or `.imslug` packed asset to the atlas with imslug's font
-/// loader. Returns the atlas-validated `FontId`; the first font added becomes
-/// the context's default font.
-///
-/// The file is read and validated by the native loader (add_font panics on
-/// malformed data, matching `FontAtlas::add_font`).
-pub fn add_font_from_file_ttf(
-    ctx: &Context,
-    path: impl AsRef<std::path::Path>,
-    size_pixels: f32,
-) -> Option<FontId> {
-    let data = std::fs::read(path).ok()?;
-    Some(add_font_from_memory(ctx, &data, size_pixels))
-}
-
-/// Adds font bytes (TTF/OTF or a packed `.imslug` asset) with imslug's loader.
-///
-/// The data is copied into Dear ImGui-owned memory by the atlas, so the slice
-/// does not need to outlive the call.
-pub fn add_font_from_memory(ctx: &Context, data: &[u8], size_pixels: f32) -> FontId {
-    // SAFETY: `add_font` copies the bytes into the atlas; the native loader
-    // reads them during the call. Both TTF and `.imslug` assets are handled by
-    // the Slug loader.
-    let source = unsafe { FontSource::ttf_data_with_size(data, size_pixels) }
-        .with_config(FontConfig::new().font_loader(crate::slug_font_loader()));
-    ctx.font_atlas().add_font(&[source])
 }
 
 /// What the renderer must know after the pre-pass.
